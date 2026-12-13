@@ -12,8 +12,13 @@ from typing import Any
 from langgraph.types import Send
 
 from src.nodes_intake import get_llm
-from src.prompts import build_extraction_messages, build_synthesis_messages
+from src.prompts import (
+    build_batch_extraction_messages,
+    build_extraction_messages,
+    build_synthesis_messages,
+)
 from src.schemas import (
+    BatchExtraction,
     JobPosting,
     MarketBrief,
     PostingExtraction,
@@ -25,7 +30,7 @@ from src.schemas import (
 EXTRACT_NODE = "extract_batch"
 
 
-def fanout_batches(state: ScoutState, batch_size: int = 12) -> list[Send]:
+def fanout_batches(state: ScoutState, batch_size: int = 10) -> list[Send]:
     """Split postings into ``Send`` fan-out tasks for parallel extraction."""
     if batch_size < 1:
         raise ValueError("batch_size must be at least 1")
@@ -36,26 +41,51 @@ def fanout_batches(state: ScoutState, batch_size: int = 12) -> list[Send]:
     ]
 
 
-def extract_batch_node(state: dict[str, Any]) -> dict[str, Any]:
-    """Extract every posting in one batch; a bad posting only costs its own item."""
-    batch: list[JobPosting] = state.get("batch") or []
+def _extract_one_by_one(postings: list[JobPosting], reason: str) -> dict[str, Any]:
+    """Fallback path: one structured call per posting so a bad item is isolated."""
     try:
-        structured = get_llm().with_structured_output(PostingExtraction)
+        structured = get_llm(fast=True).with_structured_output(PostingExtraction)
     except Exception as exc:
-        return {"analyses": [], "errors": [f"Extraction setup failed: {exc}"]}
+        return {"analyses": [], "errors": [f"{reason}; fallback setup failed: {exc}"]}
     extracted: list[PostingExtraction] = []
-    errors: list[str] = []
-    for posting in batch:
+    errors = [reason]
+    for posting in postings:
         try:
             extraction = structured.invoke(build_extraction_messages(posting))
         except Exception as exc:
             errors.append(f"Extraction failed for posting {posting.id}: {exc}")
             continue
-        # Pin the source id so batch output stays linkable even if the LLM drifts.
+        # Pin the source id so output stays linkable even if the LLM drifts.
         extracted.append(extraction.model_copy(update={"job_id": posting.id}))
-    update: dict[str, Any] = {"analyses": extracted}
-    if errors:
-        update["errors"] = errors
+    return {"analyses": extracted, "errors": errors}
+
+
+def extract_batch_node(state: dict[str, Any]) -> dict[str, Any]:
+    """Extract one whole batch in a single fast call; fall back per posting."""
+    batch: list[JobPosting] = state.get("batch") or []
+    if not batch:
+        return {"analyses": []}
+    try:
+        result: BatchExtraction = (
+            get_llm(fast=True)
+            .with_structured_output(BatchExtraction)
+            .invoke(build_batch_extraction_messages(batch))
+        )
+    except Exception as exc:
+        return _extract_one_by_one(batch, f"Batch extraction failed for {len(batch)} posting(s): {exc}")
+    by_id = {item.job_id: item for item in result.items}
+    extracted = [
+        by_id[posting.id].model_copy(update={"job_id": posting.id})
+        for posting in batch
+        if posting.id in by_id
+    ]
+    missing = [posting for posting in batch if posting.id not in by_id]
+    if not missing:
+        return {"analyses": extracted}
+    fallback = _extract_one_by_one(missing, f"Batch output missed {len(missing)} posting(s); retried individually")
+    update: dict[str, Any] = {"analyses": extracted + fallback["analyses"]}
+    if fallback.get("errors"):
+        update["errors"] = fallback["errors"]
     return update
 
 

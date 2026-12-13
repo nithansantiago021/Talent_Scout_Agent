@@ -50,7 +50,7 @@ Return a SearchPlan that maps the request to the Adzuna API:
 - what: 1-4 high-signal search keywords, role first. Do not stuff synonyms; the API tokenises naturally.
 - where: the city or region from the request, or null to search the whole country.
 - queries: 2-4 progressively broader keyword variants for retries, e.g. drop seniority, drop one specialism, or use the generic job family.
-- results_per_page: 50 unless the user asks for fewer; max_pages: 1-2.
+- results_per_page: 25 unless the user asks for fewer; max_pages: 1-2.
 - sort_by: 'relevance' by default; 'salary' only when pay is the focus; 'date' when recency is explicit.
 - broaden_round: copy the round you are given (0 on the first attempt, maximum 2).
 - rationale: 1-2 sentences explaining the country, keyword, and location choices.
@@ -76,6 +76,22 @@ Fields:
 - concerns: explicit red flags in the text, e.g. unpaid overtime, vague scope, unrealistic requirements, or commission-only pay. Empty when none.
 
 Return only the structured object.
+"""
+
+BATCH_EXTRACTION_SYSTEM_PROMPT = """You extract grounded facts from a batch of Adzuna job postings.
+
+Return one PostingExtraction per posting, in the order provided, and copy each posting's `id` into `job_id` exactly. Never merge, skip, or invent postings, and never use outside knowledge.
+
+Field rules:
+- seniority: intern, junior, mid, senior, lead, or principal only when stated; otherwise 'unspecified'.
+- work_mode: onsite, hybrid, or remote only when stated or clearly described; otherwise 'unspecified'.
+- role_family: a short category such as 'data', 'software engineering', 'sales', or 'finance'.
+- skills: concrete tools, languages, platforms, and methodologies named in the posting. Exclude soft claims like 'team player'.
+- requirements: explicit qualifications such as years of experience, degrees, certifications, or domain knowledge.
+- highlights: one grounded sentence, or null when nothing stands out.
+- concerns: explicit red flags only, e.g. unpaid overtime, vague scope, unrealistic requirements.
+
+Return only the structured object with one item per posting.
 """
 
 SYNTHESIS_SYSTEM_PROMPT = """You write a grounded hiring-market brief for one role and market.
@@ -153,6 +169,26 @@ def build_planner_messages(
 def build_extraction_messages(posting: JobPosting) -> list[BaseMessage]:
     """Messages for one PostingExtraction, carrying the full posting JSON."""
     return _messages(EXTRACTION_SYSTEM_PROMPT, f"Posting JSON:\n{posting.model_dump_json(indent=2)}")
+
+
+def build_batch_extraction_messages(postings: list[JobPosting]) -> list[BaseMessage]:
+    """Messages for one batch call; descriptions are clipped to 1,200 characters."""
+    payload = [
+        {
+            "id": posting.id,
+            "title": posting.title,
+            "company": posting.company,
+            "location": posting.location,
+            "description": (posting.description or "")[:1200],
+        }
+        for posting in postings
+    ]
+    body = (
+        f"Extract one PostingExtraction per posting below ({len(postings)} total). "
+        "Copy each posting's id into job_id exactly.\n\n"
+        + json.dumps(payload, ensure_ascii=False, indent=2)
+    )
+    return _messages(BATCH_EXTRACTION_SYSTEM_PROMPT, body)
 
 
 def build_synthesis_messages(

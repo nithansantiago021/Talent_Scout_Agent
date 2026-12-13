@@ -17,17 +17,21 @@ from src.adzuna_tool import AdzunaError, dedupe_postings, search_adzuna_jobs
 from src.prompts import build_intake_messages, build_planner_messages
 from src.schemas import ClarificationCheck, JobPosting, ScoutState, SearchPlan
 
-DEFAULT_MODELS = {"groq": "llama-3.3-70b-versatile", "openai": "gpt-4o-mini"}
+DEFAULT_MODELS = {"groq": "openai/gpt-oss-120b", "openai": "gpt-5.4-mini"}
+FAST_MODELS = {"groq": "openai/gpt-oss-20b", "openai": "gpt-5.4-mini"}
 
 
-def get_llm(temperature: float = 0.0) -> BaseChatModel:
+def get_llm(temperature: float = 0.0, fast: bool = False) -> BaseChatModel:
     """Build the chat model selected by LLM_PROVIDER/LLM_MODEL.
 
     Supported providers are ``groq`` (default) and ``openai``. Provider SDKs
     are imported lazily so the graph can start without every extra installed.
+    ``fast=True`` is for high-volume batch work: it reads ``LLM_FAST_MODEL`` and
+    otherwise falls back to the cheaper ``FAST_MODELS`` entry for the provider.
     """
     provider = os.getenv("LLM_PROVIDER", "groq").strip().lower()
-    model = os.getenv("LLM_MODEL", "").strip() or DEFAULT_MODELS.get(provider, "")
+    models = FAST_MODELS if fast else DEFAULT_MODELS
+    model = os.getenv("LLM_FAST_MODEL" if fast else "LLM_MODEL", "").strip() or models.get(provider, "")
     if not model:
         raise ValueError(f"Set LLM_MODEL for provider {provider!r}; supported: {sorted(DEFAULT_MODELS)}.")
     if provider == "groq":

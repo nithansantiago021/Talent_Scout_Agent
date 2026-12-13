@@ -129,6 +129,12 @@ class PostingExtraction(BaseSchema):
         return list(unique.values())
 
 
+class BatchExtraction(BaseSchema):
+    """One structured call covering several postings, each item keyed by job_id."""
+
+    items: list[PostingExtraction]
+
+
 class BriefInsight(BaseSchema):
     """One synthesised finding with its evidence strength and support."""
 

@@ -6,6 +6,7 @@ offline via ``USE_FIXTURE=1`` or an empty fake tool, so no live calls occur.
 
 from __future__ import annotations
 
+import json
 from contextlib import contextmanager
 from typing import Any
 from unittest.mock import patch
@@ -16,10 +17,12 @@ from src.graph import MAX_FETCH_ATTEMPTS, build_graph, resume_scout, start_scout
 from src.nodes_analyze import (
     compute_salary_stats,
     compute_skill_counts,
+    extract_batch_node,
     fanout_batches,
     render_brief_markdown,
 )
 from src.schemas import (
+    BatchExtraction,
     BriefInsight,
     ClarificationCheck,
     JobPosting,
@@ -82,12 +85,24 @@ class FakeLLM:
         }
         self.calls: dict[type, list[Any]] = {}
 
+    @staticmethod
+    def _batch(messages: list[Any]) -> BatchExtraction:
+        """Echo one extraction per posting id found in the batched payload."""
+        body = messages[1].content
+        postings = json.loads(body[body.index("["):])
+        return BatchExtraction(items=[
+            PostingExtraction(job_id=posting["id"], title="Data Analyst", skills=["SQL", "Python"])
+            for posting in postings
+        ])
+
     def with_structured_output(self, schema: type) -> Any:
         fake = self
 
         class _Runner:
             def invoke(self, messages: list[Any]) -> Any:
                 fake.calls.setdefault(schema, []).append(messages)
+                if schema is BatchExtraction:
+                    return fake._batch(messages)
                 return fake.outputs[schema]
 
         return _Runner()
@@ -155,8 +170,8 @@ def test_send_batches_split_and_merge_analyses(monkeypatch):
     """fanout_batches chunks postings; operator.add merges every batch result."""
     monkeypatch.setenv("USE_FIXTURE", "1")
     postings = [JobPosting(id=str(i), title="Data Analyst", country="in") for i in range(30)]
-    sends = fanout_batches({"postings": postings}, batch_size=12)
-    assert [len(send.arg["batch"]) for send in sends] == [12, 12, 6]
+    sends = fanout_batches({"postings": postings})
+    assert [len(send.arg["batch"]) for send in sends] == [10, 10, 10]
     assert {send.node for send in sends} == {"extract_batch"}
 
     fake = FakeLLM(CLEAR, plan=_plan(results_per_page=30))
@@ -166,11 +181,30 @@ def test_send_batches_split_and_merge_analyses(monkeypatch):
     state = out["state"]
     assert out["status"] == "done" and out["brief"] is not None
     assert len(state["postings"]) == 30
-    # Three Send batches merged (last-write-wins would leave 2 or 12, not 30).
+    # Three Send batches merged (last-write-wins would leave 10, not 30).
     assert len(state["analyses"]) == 30
-    assert len(fake.calls[PostingExtraction]) == 30
+    # One fast batch call per Send, not one call per posting.
+    assert len(fake.calls[BatchExtraction]) == 3
+    assert PostingExtraction not in fake.calls
     assert out["brief"].run_notes.postings_analysed == 30
     assert all(s.count == 30 for s in out["brief"].top_skills)
+
+
+def test_batch_failure_falls_back_per_posting():
+    """A failed batch call degrades to one call per posting, losing nothing."""
+
+    class _NoBatchLLM(FakeLLM):
+        def with_structured_output(self, schema: type) -> Any:
+            if schema is BatchExtraction:
+                raise RuntimeError("batch unsupported")
+            return super().with_structured_output(schema)
+
+    batch = [JobPosting(id=str(i), title="Data Analyst", country="in") for i in range(3)]
+    with patch("src.nodes_analyze.get_llm", return_value=_NoBatchLLM(CLEAR)):
+        out = extract_batch_node({"batch": batch})
+
+    assert [analysis.job_id for analysis in out["analyses"]] == ["0", "1", "2"]
+    assert out["errors"] and "Batch extraction failed" in out["errors"][0]
 
 
 def test_empty_results_retry_then_stop(monkeypatch):

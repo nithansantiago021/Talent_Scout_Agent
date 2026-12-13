@@ -7,53 +7,58 @@ Salary and skill numbers are computed here in Python and pinned onto the final
 from __future__ import annotations
 
 import statistics
+import time
 from typing import Any
 
 from langgraph.types import Send
 
-from src.nodes_intake import get_llm
+from src.nodes_intake import _structured, get_llm
 from src.prompts import (
     build_batch_extraction_messages,
     build_extraction_messages,
     build_synthesis_messages,
 )
 from src.schemas import (
-    BatchExtraction,
-    JobPosting,
-    MarketBrief,
-    PostingExtraction,
-    SalaryStats,
-    ScoutState,
-    SkillCount,
+    BatchExtraction, BriefNarrative, JobPosting, MarketBrief, PostingExtraction, RunNotes,
+    SalaryStats, ScoutState, SkillCount,
 )
 
 EXTRACT_NODE = "extract_batch"
 
 
-def fanout_batches(state: ScoutState, batch_size: int = 10) -> list[Send]:
-    """Split postings into ``Send`` fan-out tasks for parallel extraction."""
+def fanout_batches(state: ScoutState, batch_size: int = 3) -> list[Send]:
+    """Split the first 12 postings into tiny, staggered ``Send`` tasks."""
     if batch_size < 1:
         raise ValueError("batch_size must be at least 1")
-    postings = state.get("postings") or []
+    postings = (state.get("postings") or [])[:12]
     return [
-        Send(EXTRACT_NODE, {"batch": postings[start:start + batch_size]})
-        for start in range(0, len(postings), batch_size)
+        Send(EXTRACT_NODE, {"batch": postings[start:start + batch_size], "batch_index": index})
+        for index, start in enumerate(range(0, len(postings), batch_size))
     ]
 
 
+def _is_rate_limit(exc: Exception) -> bool:
+    """429/rate-limit failures fail fast instead of retrying or burning tokens."""
+    return any(marker in str(exc).lower() for marker in ("429", "rate_limit"))
+
+
 def _extract_one_by_one(postings: list[JobPosting], reason: str) -> dict[str, Any]:
-    """Fallback path: one structured call per posting so a bad item is isolated."""
+    """Fallback path: one structured call per posting, throttled to avoid bursts."""
     try:
-        structured = get_llm(fast=True).with_structured_output(PostingExtraction)
+        structured = _structured(get_llm(fast=True), PostingExtraction)
     except Exception as exc:
         return {"analyses": [], "errors": [f"{reason}; fallback setup failed: {exc}"]}
     extracted: list[PostingExtraction] = []
     errors = [reason]
-    for posting in postings:
+    for index, posting in enumerate(postings):
+        if index:
+            time.sleep(0.3)  # Small gap keeps a bursty retry under TPM limits.
         try:
             extraction = structured.invoke(build_extraction_messages(posting))
         except Exception as exc:
             errors.append(f"Extraction failed for posting {posting.id}: {exc}")
+            if _is_rate_limit(exc):
+                break  # Stop the whole fallback: more calls only make the 429 worse.
             continue
         # Pin the source id so output stays linkable even if the LLM drifts.
         extracted.append(extraction.model_copy(update={"job_id": posting.id}))
@@ -65,13 +70,16 @@ def extract_batch_node(state: dict[str, Any]) -> dict[str, Any]:
     batch: list[JobPosting] = state.get("batch") or []
     if not batch:
         return {"analyses": []}
+    batch_index = int(state.get("batch_index") or 0)
+    if batch_index > 0:
+        time.sleep(batch_index * 0.5)  # Stagger parallel Sends instead of bursting together.
     try:
-        result: BatchExtraction = (
-            get_llm(fast=True)
-            .with_structured_output(BatchExtraction)
-            .invoke(build_batch_extraction_messages(batch))
+        result: BatchExtraction = _structured(get_llm(fast=True), BatchExtraction).invoke(
+            build_batch_extraction_messages(batch)
         )
     except Exception as exc:
+        if _is_rate_limit(exc):
+            return {"analyses": [], "errors": [f"Batch extraction rate-limited: {exc}"]}
         return _extract_one_by_one(batch, f"Batch extraction failed for {len(batch)} posting(s): {exc}")
     by_id = {item.job_id: item for item in result.items}
     extracted = [
@@ -94,7 +102,8 @@ def compute_salary_stats(postings: list[JobPosting]) -> SalaryStats:
     total = len(postings)
     disclosed = [p for p in postings if not p.salary_is_predicted and p.salary_midpoint is not None]
     values = sorted(v for p in disclosed if (v := p.salary_midpoint) is not None)
-    currency = next((p.salary_currency for p in postings if p.salary_currency), None)
+    currency = (next((p.salary_currency for p in disclosed if p.salary_currency), None)
+                or next((p.salary_currency for p in postings if p.salary_currency), None))
     if not disclosed:
         return SalaryStats(currency=currency, sample_size=0, total_postings=total, disclosure_share=0.0)
     if len(values) == 1:
@@ -143,7 +152,7 @@ def compute_skill_counts(extractions: list[PostingExtraction],
 def render_brief_markdown(brief: MarketBrief) -> str:
     """Render the brief deterministically for the Gradio UI and file export."""
     stats, recs, notes = brief.salary, brief.recommendations, brief.run_notes
-    currency = stats.currency or ""
+    currency = stats.currency  # Single source of truth for every amount below.
     lines = [f"# {recs.suggested_title} — Market Brief", "", brief.summary.strip(), "", "## Salary", ""]
     if stats.median is None:
         lines.append("Insufficient disclosed salary data.")
@@ -198,30 +207,26 @@ def synthesize_node(state: ScoutState) -> dict[str, Any]:
     answers = [state["clarification_response"]] if state.get("clarification_response") else []
     request = (state.get("clarified_request") or state.get("request") or "").strip()
     try:
-        brief = (
-            get_llm()
-            .with_structured_output(MarketBrief)
-            .invoke(build_synthesis_messages(
-                request,
-                salary_stats=salary_stats,
-                skill_counts=skill_counts,
-                extractions=extractions,
-                questions_asked=questions,
-                answers_given=answers,
-            ))
-        )
+        narrative = _structured(get_llm(), BriefNarrative).invoke(build_synthesis_messages(
+            request,
+            salary_stats=salary_stats,
+            currency=salary_stats.currency,
+            skill_counts=skill_counts,
+            extractions=extractions,
+            questions_asked=questions,
+            answers_given=answers,
+        ))
     except Exception as exc:
         return {**base, "errors": [f"Synthesis failed: {exc}"], "status": "failed"}
-    # Pin deterministic evidence so the deliverable cannot drift from Python stats.
-    brief = brief.model_copy(update={
-        "salary": salary_stats,
-        "top_skills": skill_counts,
-        "run_notes": brief.run_notes.model_copy(update={
-            "questions_asked": questions,
-            "answers_given": answers,
-            "postings_analysed": len(extractions),
-        }),
-    })
+    # Assemble in Python: deterministic stats and run notes can never drift.
+    notes = RunNotes(questions_asked=questions, answers_given=answers,
+                     postings_analysed=len(extractions), assumptions=narrative.assumptions)
+    brief = MarketBrief(
+        summary=narrative.summary, insights=narrative.insights,
+        recommendations=narrative.recommendations, hiring_outlook=narrative.hiring_outlook,
+        outlook_reason=narrative.outlook_reason, salary=salary_stats,
+        top_skills=skill_counts, run_notes=notes,
+    )
     brief = brief.model_copy(update={"markdown": render_brief_markdown(brief)})
     return {
         "salary_stats": salary_stats,
@@ -232,7 +237,7 @@ def synthesize_node(state: ScoutState) -> dict[str, Any]:
     }
 
 
-def _money(value: float | None, currency: str) -> str:
+def _money(value: float | None, currency: str | None) -> str:
     if value is None:
         return "not disclosed"
     return f"{currency + ' ' if currency else ''}{value:,.0f}"

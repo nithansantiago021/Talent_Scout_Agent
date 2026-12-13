@@ -39,7 +39,8 @@ def get_llm(temperature: float = 0.0, fast: bool = False) -> BaseChatModel:
             raise RuntimeError("GROQ_API_KEY is not set; add it to .env or change LLM_PROVIDER.")
         from langchain_groq import ChatGroq
 
-        return ChatGroq(model=model, temperature=temperature)
+        return ChatGroq(model=model, temperature=temperature, max_retries=1, timeout=15.0,
+                        max_tokens=2048 if fast else 4096)
     if provider == "openai":
         if not os.getenv("OPENAI_API_KEY", "").strip():
             raise RuntimeError("OPENAI_API_KEY is not set; add it to .env or change LLM_PROVIDER.")
@@ -51,19 +52,70 @@ def get_llm(temperature: float = 0.0, fast: bool = False) -> BaseChatModel:
     raise ValueError(f"Unsupported LLM_PROVIDER {provider!r}; expected 'groq' or 'openai'.")
 
 
+UMBRELLA_ROLES = frozenset({
+    "engineer", "developer", "analyst", "manager", "consultant", "specialist",
+    "designer", "director",
+})
+BROAD_LOCATIONS = frozenset({
+    "texas", "california", "india", "uk", "united kingdom", "usa", "united states",
+    "australia",
+})
+SCOPE_MARKERS = ("remote", "statewide", "nationwide")
+
+
+def _apply_ambiguity_guardrails(request: str, verdict: ClarificationCheck) -> ClarificationCheck:
+    """Force clarification for umbrella titles or country/state-only markets.
+
+    Deterministic backstop: the model may call a request clear, but a bare title
+    or a market with no city and no remote/statewide scope still needs a question.
+    """
+    role = (verdict.normalized_role or "").strip().lower()
+    hint = (verdict.location_hint or "").strip().lower()
+    text = f"{hint} {request}".lower()
+    questions = [*verdict.question]
+    fields = [*verdict.missing_fields]
+    triggered = False
+    if role in UMBRELLA_ROLES:
+        questions.append(f"Which discipline of {role} should I search for (e.g. backend, data, civil)?")
+        fields.append("role")
+        triggered = True
+    if hint in BROAD_LOCATIONS and not any(marker in text for marker in SCOPE_MARKERS):
+        label = verdict.location_hint or hint
+        questions.append(f"Which city or region in {label} should I target, or is remote acceptable?")
+        fields.append("market")
+        triggered = True
+    if not triggered:
+        return verdict
+    unique = list(dict.fromkeys(question.strip() for question in questions if question.strip()))[:3]
+    return verdict.model_copy(update={
+        "needs_clarification": True,
+        "question": unique,
+        "missing_fields": list(dict.fromkeys(fields)),
+    })
+
+
+def _structured(llm: Any, schema: type) -> Any:
+    """Prefer JSON-schema structured output; fall back for non-Groq/test stubs.
+
+    ``method="json_schema"`` avoids Groq's ``tool_use_failed`` 400s; models and
+    stubs that reject the kwarg simply get the default structured call.
+    """
+    try:
+        return llm.with_structured_output(schema, method="json_schema")
+    except TypeError:
+        return llm.with_structured_output(schema)
+
+
 def intake_node(state: ScoutState) -> dict[str, Any]:
     """Classify the request as clear enough to search or needing clarification."""
     request = (state.get("request") or "").strip()
     if not request:
         return {"errors": ["Intake failed: empty request."], "status": "failed"}
     try:
-        verdict = (
-            get_llm()
-            .with_structured_output(ClarificationCheck)
-            .invoke(build_intake_messages(request))
-        )
+        verdict = _structured(get_llm(), ClarificationCheck).invoke(build_intake_messages(request))
     except Exception as exc:  # LLM/config failure must not kill the graph
         return {"errors": [f"Intake failed: {exc}"], "status": "failed"}
+    verdict = _apply_ambiguity_guardrails(request, verdict)
     update: dict[str, Any] = {
         "clarification": verdict,
         "status": "clarify" if verdict.needs_clarification else "planning",
@@ -95,17 +147,13 @@ def plan_node(state: ScoutState) -> dict[str, Any]:
     if not request:
         return {"errors": ["Planning failed: no request available."], "status": "failed"}
     try:
-        plan = (
-            get_llm()
-            .with_structured_output(SearchPlan)
-            .invoke(build_planner_messages(
-                request,
-                clarification=state.get("clarification"),
-                clarification_response=state.get("clarification_response"),
-                broaden_round=state.get("search_attempts") or 0,
-                previous_plan=state.get("search_plan"),
-            ))
-        )
+        plan = _structured(get_llm(), SearchPlan).invoke(build_planner_messages(
+            request,
+            clarification=state.get("clarification"),
+            clarification_response=state.get("clarification_response"),
+            broaden_round=state.get("search_attempts") or 0,
+            previous_plan=state.get("search_plan"),
+        ))
     except Exception as exc:
         return {"errors": [f"Planning failed: {exc}"], "status": "failed"}
     return {"search_plan": plan, "status": "fetching"}

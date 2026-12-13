@@ -71,10 +71,12 @@ def normalize_posting(raw: dict[str, Any], country: CountryCode) -> JobPosting:
     salary_max = _as_float(raw.get("salary_max"))
     if salary_min and salary_max and salary_min > salary_max:
         salary_min, salary_max = salary_max, salary_min
-    company = raw.get("company") or {}
-    location = raw.get("location") or {}
+    company = raw.get("company")
+    location = raw.get("location")
+    company = company if isinstance(company, dict) else {}
+    location = location if isinstance(location, dict) else {}
     return JobPosting(
-        id=str(raw["id"]).strip(),
+        id=str(raw.get("id") or "").strip(),
         title=strip_html(raw.get("title")) or "Untitled role",
         country=country,
         company=strip_html(company.get("display_name")) or None,
@@ -85,7 +87,7 @@ def normalize_posting(raw: dict[str, Any], country: CountryCode) -> JobPosting:
         contract_type=strip_html(raw.get("contract_type")) or None,
         salary_min=salary_min,
         salary_max=salary_max,
-        salary_currency=COUNTRY_CURRENCY[country],
+        salary_currency=COUNTRY_CURRENCY.get(country),
         salary_is_predicted=_as_bool(raw.get("salary_is_predicted")),
         redirect_url=strip_html(raw.get("redirect_url")) or None,
     )

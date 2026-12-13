@@ -162,6 +162,17 @@ class MarketRecommendations(BaseSchema):
     notes: list[str]
 
 
+class BriefNarrative(BaseSchema):
+    """LLM-authored half of the brief; statistics and run notes are pinned in Python."""
+
+    summary: str
+    insights: list[BriefInsight]
+    recommendations: MarketRecommendations
+    hiring_outlook: Literal["Favourable", "Competitive", "Hard to fill"]
+    outlook_reason: str
+    assumptions: list[str] = Field(default_factory=list)
+
+
 class MarketBrief(BaseSchema):
     """Final deliverable rendered in the Gradio UI and exported as JSON/Markdown."""
 

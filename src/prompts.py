@@ -28,7 +28,11 @@ Search immediately when these are clear or safely inferable from the request:
 2. The market: an Adzuna country code (at, au, be, br, ca, ch, de, es, fr, gb, in, it, mx, nl, nz, pl, sg, us, za). A city or region may imply a country; use the implied market when the match is unambiguous.
 3. The hiring scope: one role, not a list of unrelated roles.
 
-Set needs_clarification=True only when a missing fact would materially change the search; the graph pauses via interrupt() and asks the user. Then put 1-3 short, targeted questions in `question` (a list of strings) that the user can answer in one reply, and list the blocking facts in `missing_fields` (e.g. 'role', 'market', 'scope'). Ask about the role, market/country, or scope; never ask about optional nice-to-haves.
+Set needs_clarification=True when a missing fact would materially change the search; the graph pauses via interrupt() and asks the user. Treat these as ambiguous:
+- Bare umbrella titles with no discipline or seniority: Engineer, Developer, Analyst, Manager, Consultant, Specialist, Designer, Director.
+- Broad state or country-only locations with no city and no explicit remote/statewide/nationwide scope: Texas, California, India, UK, United States, Australia.
+
+Then put 1-3 short, targeted questions in `question` (a list of strings) that the user can answer in one reply, and list the blocking facts in `missing_fields` (e.g. 'role', 'market', 'scope'). Ask about the role, market/country, or scope; never ask about optional nice-to-haves.
 
 When clarification is not needed:
 - needs_clarification=False and question=[]
@@ -58,6 +62,8 @@ Return a SearchPlan that maps the request to the Adzuna API:
 If a previous plan or clarification answer is provided, do not repeat it verbatim. Widen the plan instead: broaden `what`, drop `where`, or move to the next fallback query. On round 2, prefer generic role-family keywords over niche specialisms.
 
 Never invent a country. If the request names a city, use its country only when the mapping is unambiguous; otherwise clarification is required upstream.
+
+Market fallback: if the request names a location outside those 19 Adzuna countries (e.g. Ireland), still return a valid SearchPlan using the closest supported market (such as 'gb' for Ireland/UK) and record that fallback in `rationale`, the plan's notes. Never answer with plain prose outside the JSON schema.
 """
 
 EXTRACTION_SYSTEM_PROMPT = """You extract grounded facts from ONE Adzuna job posting.
@@ -98,10 +104,17 @@ SYNTHESIS_SYSTEM_PROMPT = """You write a grounded hiring-market brief for one ro
 
 You receive: the original request, clarification Q&A, the number of postings analysed, authoritative salary statistics and skill counts computed in Python, and per-posting extractions. Use only this evidence.
 
+Salary statistics, skill counts, and run notes are computed and pinned by the application; return only the narrative fields below.
+
 Hard rules:
 - Salary numbers, percentiles, disclosure share, and skill frequencies must come from the supplied salary_stats and skill_counts. Never recompute, round differently, convert currencies, or estimate pay.
 - Every factual claim must trace to the provided postings or statistics. No outside market knowledge, no predictions, and no employer claims beyond the postings.
 - If evidence is thin (small sample or low pay disclosure), say so in outlook_reason and the relevant insight; lower confidence instead of guessing.
+
+Role-match check (apply before writing anything else):
+- Compare the extracted postings' titles and role_family values with the target role in the request.
+- If none match, or fewer than 20% match (e.g. the request asks for a Civil Engineer but the sample is all Data Analyst postings), the first sentence of summary must state that the retrieved dataset contains no matching postings for the requested role, naming the unrelated roles that are present.
+- In that case, do not present salary_stats or skill_counts as benchmarks for the target role: set recommendations.salary_band to 'Insufficient role-matched salary data', and set recommendations.lead_skills and recommendations.nice_to_have_skills to [].
 
 BriefInsight list (`insights`):
 - Return 3-6 findings that matter for hiring this role.
@@ -110,7 +123,7 @@ BriefInsight list (`insights`):
 
 MarketRecommendations (`recommendations`):
 - suggested_title: a market-aligned title for this market.
-- salary_band: express the supplied median and p25-p75 band in the supplied currency; if disclosure is too low, write 'Insufficient disclosed salary data'.
+- salary_band: express the supplied median and p25-p75 band in the supplied currency; if disclosure is too low, write 'Insufficient disclosed salary data'. The role-match rule overrides this.
 - lead_skills: the top must-have skills, in descending market frequency.
 - nice_to_have_skills: evidence-backed differentiators that appear less often.
 - notes: 2-4 short, actionable hiring notes grounded in the evidence.
@@ -121,15 +134,10 @@ Hiring outlook (`hiring_outlook`):
 - 'Hard to fill' when skills are rare, requirements are unusually strict, or pay expectations clearly exceed disclosed ranges.
 - outlook_reason: 1-2 sentences citing the statistics or postings that justify the choice.
 
-Run notes (`run_notes`):
-- questions_asked and answers_given: copy the provided clarification Q&A exactly, in order; use empty lists when none.
-- postings_analysed: exactly the supplied number.
-- assumptions: list only assumptions that affected the plan or analysis, e.g. currency annualisation or a broadened search.
+Assumptions (`assumptions`):
+- List only assumptions that affected the plan or analysis, e.g. currency annualisation, a capped posting sample, or a broadened search. Use an empty list when none.
 
 summary: 3-5 sentences a hiring manager can act on.
-salary: copy the supplied salary_stats object unchanged, field for field.
-top_skills: copy the supplied skill_counts list, ordered as given.
-markdown: leave null; the application renders the final Markdown.
 
 Write plainly, with numbers where the evidence supports them.
 """
@@ -195,16 +203,22 @@ def build_synthesis_messages(
     request: str,
     *,
     salary_stats: SalaryStats,
+    currency: str | None = None,
     skill_counts: list[SkillCount],
     extractions: list[PostingExtraction],
     questions_asked: list[str] | None = None,
     answers_given: list[str] | None = None,
 ) -> list[BaseMessage]:
-    """Messages for the MarketBrief, grounded in Python-authoritative statistics."""
+    """Messages for the MarketBrief, grounded in Python-authoritative statistics.
+
+    ``currency`` is the authoritative ``SalaryStats.currency`` so the model
+    formats every amount in the same currency the renderer will use.
+    """
     qa = {"questions_asked": questions_asked or [], "answers_given": answers_given or []}
     body = "\n\n".join([
         f"User request:\n{request.strip()}",
         f"Postings analysed: {len(extractions)}",
+        f"Currency (authoritative, use for every amount): {currency or salary_stats.currency or 'not disclosed'}",
         "Clarification Q&A:\n" + json.dumps(qa, ensure_ascii=False, indent=2),
         "Salary statistics (authoritative, precomputed in Python):\n"
         + salary_stats.model_dump_json(indent=2),

@@ -1,7 +1,6 @@
-"""End-to-end graph tests using stubbed LLMs and fixture/empty Adzuna data.
+"""End-to-end graph tests using stubbed LLMs and offline Adzuna data.
 
-Every test patches both module-level ``get_llm`` bindings and keeps Adzuna
-offline via ``USE_FIXTURE=1`` or an empty fake tool, so no live calls occur.
+Both module-level ``get_llm`` bindings are patched and Adzuna stays offline.
 """
 
 from __future__ import annotations
@@ -24,13 +23,11 @@ from src.nodes_analyze import (
 from src.schemas import (
     BatchExtraction,
     BriefInsight,
+    BriefNarrative,
     ClarificationCheck,
     JobPosting,
-    MarketBrief,
     MarketRecommendations,
     PostingExtraction,
-    RunNotes,
-    SalaryStats,
     SearchPlan,
 )
 
@@ -55,8 +52,8 @@ def _plan(**overrides: Any) -> SearchPlan:
     return SearchPlan(**values)
 
 
-def _brief() -> MarketBrief:
-    return MarketBrief(
+def _narrative() -> BriefNarrative:
+    return BriefNarrative(
         summary="SQL-heavy market with disclosed pay.",
         insights=[BriefInsight(finding="SQL dominates.", confidence="High", postings_count=6)],
         recommendations=MarketRecommendations(
@@ -64,9 +61,7 @@ def _brief() -> MarketBrief:
             lead_skills=["SQL"], nice_to_have_skills=["Python"], notes=["Move quickly."],
         ),
         hiring_outlook="Competitive", outlook_reason="Demand is steady.",
-        run_notes=RunNotes(questions_asked=[], answers_given=[], postings_analysed=0, assumptions=[]),
-        salary=SalaryStats(sample_size=0, total_postings=0, disclosure_share=0.0),
-        top_skills=[],
+        assumptions=["Currency annualised."],
     )
 
 
@@ -74,14 +69,12 @@ class FakeLLM:
     """Serve canned structured outputs and record messages per schema."""
 
     def __init__(self, verdict: ClarificationCheck, plan: SearchPlan | None = None,
-                 brief: MarketBrief | None = None) -> None:
+                 brief: BriefNarrative | None = None) -> None:
         self.outputs = {
             ClarificationCheck: verdict,
             SearchPlan: plan or _plan(),
-            PostingExtraction: PostingExtraction(
-                job_id="ignored", title="Data Analyst", skills=["SQL", "Python"]
-            ),
-            MarketBrief: brief or _brief(),
+            PostingExtraction: PostingExtraction(job_id="ignored", title="Data Analyst", skills=["SQL", "Python"]),
+            BriefNarrative: brief or _narrative(),
         }
         self.calls: dict[type, list[Any]] = {}
 
@@ -89,10 +82,9 @@ class FakeLLM:
     def _batch(messages: list[Any]) -> BatchExtraction:
         """Echo one extraction per posting id found in the batched payload."""
         body = messages[1].content
-        postings = json.loads(body[body.index("["):])
         return BatchExtraction(items=[
             PostingExtraction(job_id=posting["id"], title="Data Analyst", skills=["SQL", "Python"])
-            for posting in postings
+            for posting in json.loads(body[body.index("["):])
         ])
 
     def with_structured_output(self, schema: type) -> Any:
@@ -125,12 +117,10 @@ def test_clear_request_runs_end_to_end(monkeypatch):
     monkeypatch.setenv("USE_FIXTURE", "1")
     with _stubbed_llm(FakeLLM(CLEAR)):
         out = start_scout("data analyst in Bangalore", "clear-e2e", graph=_graph())
-
     state, brief = out["state"], out["brief"]
     assert out["paused"] is False and out["questions"] == []
     assert out["status"] == "done" and brief is not None
     assert len(state["postings"]) == 6 and len(state["analyses"]) == 6
-
     # Brief salary/skills are pinned to the Python-computed values, not the LLM's.
     assert brief.salary == state["salary_stats"] == compute_salary_stats(state["postings"])
     assert brief.salary.total_postings == 6
@@ -138,7 +128,6 @@ def test_clear_request_runs_end_to_end(monkeypatch):
     assert brief.top_skills == state["skill_counts"] == compute_skill_counts(state["analyses"])
     assert [s.skill for s in brief.top_skills] == ["Python", "SQL"]  # deterministic tie order
     assert all(s.count == 6 and s.share == 1.0 for s in brief.top_skills)
-
     assert brief.run_notes.postings_analysed == 6
     assert brief.markdown and brief.markdown.startswith("# Data Analyst")
     assert "## Salary" in brief.markdown and "| SQL | 6 | 100% |" in brief.markdown
@@ -149,7 +138,6 @@ def test_ambiguous_request_pauses_then_resumes(monkeypatch):
     """Clarification pauses on one thread and resumes to completion on it."""
     monkeypatch.setenv("USE_FIXTURE", "1")
     fake, graph = FakeLLM(ASK), _graph()
-
     with _stubbed_llm(fake):
         paused = start_scout("find me a data analyst", "clarify-e2e", graph=graph)
     assert paused["paused"] is True and paused["brief"] is None
@@ -167,44 +155,61 @@ def test_ambiguous_request_pauses_then_resumes(monkeypatch):
 
 
 def test_send_batches_split_and_merge_analyses(monkeypatch):
-    """fanout_batches chunks postings; operator.add merges every batch result."""
+    """fanout_batches caps at 12 postings, chunks by 3, and staggers the Sends."""
     monkeypatch.setenv("USE_FIXTURE", "1")
     postings = [JobPosting(id=str(i), title="Data Analyst", country="in") for i in range(30)]
     sends = fanout_batches({"postings": postings})
-    assert [len(send.arg["batch"]) for send in sends] == [10, 10, 10]
-    assert {send.node for send in sends} == {"extract_batch"}
+    assert [len(send.arg["batch"]) for send in sends] == [3, 3, 3, 3]
+    assert [send.arg["batch_index"] for send in sends] == [0, 1, 2, 3]
 
     fake = FakeLLM(CLEAR, plan=_plan(results_per_page=30))
-    with _stubbed_llm(fake):
+    with _stubbed_llm(fake), patch("src.nodes_analyze.time.sleep") as sleep:
         out = start_scout("data analyst in Bangalore", "batch-e2e", graph=_graph())
 
     state = out["state"]
     assert out["status"] == "done" and out["brief"] is not None
     assert len(state["postings"]) == 30
-    # Three Send batches merged (last-write-wins would leave 10, not 30).
-    assert len(state["analyses"]) == 30
+    # Only the capped 12 postings are extracted; four Sends merge via operator.add.
+    assert len(state["analyses"]) == 12
     # One fast batch call per Send, not one call per posting.
-    assert len(fake.calls[BatchExtraction]) == 3
+    assert len(fake.calls[BatchExtraction]) == 4
     assert PostingExtraction not in fake.calls
-    assert out["brief"].run_notes.postings_analysed == 30
-    assert all(s.count == 30 for s in out["brief"].top_skills)
+    assert sorted(call.args[0] for call in sleep.call_args_list) == [0.5, 1.0, 1.5]  # staggered branches
+    assert out["brief"].run_notes.postings_analysed == 12
+    assert all(s.count == 12 for s in out["brief"].top_skills)
+
+
+def _batch_failing_llm(message: str) -> FakeLLM:
+    """Fake whose batch call fails with ``message``; other schemas still work."""
+    class _FailingLLM(FakeLLM):
+        def with_structured_output(self, schema: type) -> Any:
+            if schema is BatchExtraction:
+                raise RuntimeError(message)
+            return super().with_structured_output(schema)
+
+    return _FailingLLM(CLEAR)
 
 
 def test_batch_failure_falls_back_per_posting():
-    """A failed batch call degrades to one call per posting, losing nothing."""
-
-    class _NoBatchLLM(FakeLLM):
-        def with_structured_output(self, schema: type) -> Any:
-            if schema is BatchExtraction:
-                raise RuntimeError("batch unsupported")
-            return super().with_structured_output(schema)
-
+    """A failed batch call degrades to one throttled call per posting."""
     batch = [JobPosting(id=str(i), title="Data Analyst", country="in") for i in range(3)]
-    with patch("src.nodes_analyze.get_llm", return_value=_NoBatchLLM(CLEAR)):
+    with patch("src.nodes_analyze.get_llm", return_value=_batch_failing_llm("batch unsupported")), \
+            patch("src.nodes_analyze.time.sleep") as sleep:
         out = extract_batch_node({"batch": batch})
-
     assert [analysis.job_id for analysis in out["analyses"]] == ["0", "1", "2"]
-    assert out["errors"] and "Batch extraction failed" in out["errors"][0]
+    assert "Batch extraction failed" in out["errors"][0]
+    assert [call.args[0] for call in sleep.call_args_list] == [0.3, 0.3]
+
+
+def test_rate_limited_batch_short_circuits():
+    """A 429 batch error fails fast: no per-posting fallback and no sleeps."""
+    batch = [JobPosting(id=str(i), title="Data Analyst", country="in") for i in range(3)]
+    fake = _batch_failing_llm("Error code: 429 - rate_limit_exceeded")
+    with patch("src.nodes_analyze.get_llm", return_value=fake), \
+            patch("src.nodes_analyze.time.sleep") as sleep:
+        out = extract_batch_node({"batch": batch})
+    assert out["analyses"] == [] and fake.calls == {} and sleep.call_count == 0
+    assert out["errors"][0].startswith("Batch extraction rate-limited")
 
 
 def test_empty_results_retry_then_stop(monkeypatch):
@@ -231,3 +236,14 @@ def test_empty_results_retry_then_stop(monkeypatch):
     rounds = ["Broaden round: 0 of 2", "Broaden round: 1 of 2", "Broaden round: 2 of 2"]
     for messages, marker in zip(fake.calls[SearchPlan], rounds):
         assert marker in messages[1].content
+
+
+def test_umbrella_role_and_broad_market_force_clarification(monkeypatch):
+    """A 'clear' verdict still pauses for 'Engineer, Texas': discipline + scope."""
+    monkeypatch.setenv("USE_FIXTURE", "1")
+    vague = CLEAR.model_copy(update={"normalized_role": "engineer", "location_hint": "Texas"})
+    with _stubbed_llm(FakeLLM(vague)):
+        out = start_scout("Engineer, Texas", "guardrail-e2e", graph=_graph())
+    questions = " ".join(out["questions"]).lower()
+    assert out["paused"] is True and out["status"] == "clarify"
+    assert "discipline" in questions and "texas" in questions

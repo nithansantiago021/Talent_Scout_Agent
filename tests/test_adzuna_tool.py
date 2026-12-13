@@ -41,3 +41,16 @@ def test_dedupe_preserves_order_and_backfills_missing_salary():
     deduped = dedupe_postings([first, second])
     assert len(deduped) == 1
     assert deduped[0].salary_min == 900000.0
+
+
+def test_normalize_survives_messy_null_fields():
+    """Missing ids, non-dict company/location, and junk salaries normalize safely."""
+    posting = normalize_posting({
+        "id": None, "title": None, "company": "Acme", "location": ["Bengaluru"],
+        "description": None, "salary_min": "N/A", "salary_max": " 1,200,000 ",
+        "created": None, "salary_is_predicted": None,
+    }, "in")
+    assert posting.id == "" and posting.title == "Untitled role"
+    assert posting.company is None and posting.location is None
+    assert posting.salary_min is None and posting.salary_max == 1200000.0
+    assert posting.salary_currency == "INR" and posting.salary_is_predicted is False

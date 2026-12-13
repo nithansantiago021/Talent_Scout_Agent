@@ -1,0 +1,146 @@
+{
+  "summary": "The analysed London market shows strong demand for senior engineers with deep Python expertise, with all four postings requiring Python and half emphasizing Generative AI or LLM experience. Disclosed salary data (2 of 4 postings) indicates a median of £108,500 and an interquartile range of £88,000‑£129,000, so offers should sit within that band. To attract candidates, prioritize proven Python and Generative AI skills, and consider additional experience in FastAPI, async programming, and container orchestration as differentiators. Flexibility on clearance requirements can broaden the pool.",
+  "insights": [
+    {
+      "finding": "Python is a universal requirement across all analysed senior backend roles (100% of postings).",
+      "confidence": "High",
+      "postings_count": 4
+    },
+    {
+      "finding": "Generative AI and related LLM capabilities appear in 50% of postings, indicating an emerging focus on AI‑enhanced backend services.",
+      "confidence": "Medium",
+      "postings_count": 2
+    },
+    {
+      "finding": "Salary disclosures are limited to half the sample, but the median is £108,500 with an interquartile spread of £88,000‑£129,000, suggesting competitive compensation expectations.",
+      "confidence": "Medium",
+      "postings_count": 2
+    },
+    {
+      "finding": "SC Clearance is required by only one posting, making it a niche rather than a market‑wide requirement.",
+      "confidence": "Low",
+      "postings_count": 1
+    }
+  ],
+  "recommendations": {
+    "suggested_title": "Senior Backend Engineer (Python)",
+    "salary_band": "Median £108,500, IQR £88,000‑£129,000",
+    "lead_skills": [
+      "Python",
+      "Generative AI"
+    ],
+    "nice_to_have_skills": [
+      "FastAPI",
+      "asynchronous Python",
+      "LLMs",
+      "Docker",
+      "Kubernetes"
+    ],
+    "notes": [
+      "Require solid Python experience as a baseline; all postings list it.",
+      "Prioritize candidates with Generative AI or LLM project experience to match half the market demand.",
+      "Target salary offers within £88k‑£129k to stay competitive with disclosed benchmarks.",
+      "Consider candidates without SC Clearance unless the role specifically needs it, as only one posting demanded it."
+    ]
+  },
+  "hiring_outlook": "Competitive",
+  "outlook_reason": "All postings need Python and 50% add Generative AI/LLM expertise, while disclosed salaries cluster around £108k, indicating strong competition for candidates with these skills.",
+  "run_notes": {
+    "questions_asked": [],
+    "answers_given": [],
+    "postings_analysed": 4,
+    "assumptions": [
+      "Salary figures are annual GBP as provided.",
+      "Skill frequencies are based on the four analysed postings."
+    ]
+  },
+  "salary": {
+    "currency": "GBP",
+    "sample_size": 2,
+    "total_postings": 4,
+    "disclosure_share": 0.5,
+    "median": 108500.0,
+    "p25": 88000.0,
+    "p75": 129000.0,
+    "minimum": 67500.0,
+    "maximum": 149500.0
+  },
+  "top_skills": [
+    {
+      "skill": "Python",
+      "count": 4,
+      "share": 1.0
+    },
+    {
+      "skill": "Generative AI",
+      "count": 2,
+      "share": 0.5
+    },
+    {
+      "skill": "AI agents",
+      "count": 1,
+      "share": 0.25
+    },
+    {
+      "skill": "AI development",
+      "count": 1,
+      "share": 0.25
+    },
+    {
+      "skill": "asynchronous Python",
+      "count": 1,
+      "share": 0.25
+    },
+    {
+      "skill": "CI/CD",
+      "count": 1,
+      "share": 0.25
+    },
+    {
+      "skill": "data engineering",
+      "count": 1,
+      "share": 0.25
+    },
+    {
+      "skill": "data-driven applications",
+      "count": 1,
+      "share": 0.25
+    },
+    {
+      "skill": "Docker",
+      "count": 1,
+      "share": 0.25
+    },
+    {
+      "skill": "embeddings",
+      "count": 1,
+      "share": 0.25
+    },
+    {
+      "skill": "FastAPI",
+      "count": 1,
+      "share": 0.25
+    },
+    {
+      "skill": "Kubernetes",
+      "count": 1,
+      "share": 0.25
+    },
+    {
+      "skill": "LLMs",
+      "count": 1,
+      "share": 0.25
+    },
+    {
+      "skill": "PostgreSQL",
+      "count": 1,
+      "share": 0.25
+    },
+    {
+      "skill": "Pydantic",
+      "count": 1,
+      "share": 0.25
+    }
+  ],
+  "markdown": "# Senior Backend Engineer (Python) — Market Brief\n\nThe analysed London market shows strong demand for senior engineers with deep Python expertise, with all four postings requiring Python and half emphasizing Generative AI or LLM experience. Disclosed salary data (2 of 4 postings) indicates a median of £108,500 and an interquartile range of £88,000‑£129,000, so offers should sit within that band. To attract candidates, prioritize proven Python and Generative AI skills, and consider additional experience in FastAPI, async programming, and container orchestration as differentiators. Flexibility on clearance requirements can broaden the pool.\n\n## Salary\n\n- Median: GBP 108,500\n- 25th–75th percentile: GBP 88,000 – GBP 129,000\n- Range: GBP 67,500 – GBP 149,500\n- Disclosure: 50% of 4 postings (2 with disclosed pay)\n\n## Top skills\n\n| Skill | Postings | Share |\n| --- | ---: | ---: |\n| Python | 4 | 100% |\n| Generative AI | 2 | 50% |\n| AI agents | 1 | 25% |\n| AI development | 1 | 25% |\n| asynchronous Python | 1 | 25% |\n| CI/CD | 1 | 25% |\n| data engineering | 1 | 25% |\n| data-driven applications | 1 | 25% |\n| Docker | 1 | 25% |\n| embeddings | 1 | 25% |\n| FastAPI | 1 | 25% |\n| Kubernetes | 1 | 25% |\n| LLMs | 1 | 25% |\n| PostgreSQL | 1 | 25% |\n| Pydantic | 1 | 25% |\n\n## Insights\n\n- **Python is a universal requirement across all analysed senior backend roles (100% of postings).** — High confidence, 4 postings\n- **Generative AI and related LLM capabilities appear in 50% of postings, indicating an emerging focus on AI‑enhanced backend services.** — Medium confidence, 2 postings\n- **Salary disclosures are limited to half the sample, but the median is £108,500 with an interquartile spread of £88,000‑£129,000, suggesting competitive compensation expectations.** — Medium confidence, 2 postings\n- **SC Clearance is required by only one posting, making it a niche rather than a market‑wide requirement.** — Low confidence, 1 postings\n\n## Recommendations\n\n- **Suggested title:** Senior Backend Engineer (Python)\n- **Salary band:** Median £108,500, IQR £88,000‑£129,000\n- **Lead skills:** Python, Generative AI\n- **Nice to have:** FastAPI, asynchronous Python, LLMs, Docker, Kubernetes\n- Require solid Python experience as a baseline; all postings list it.\n- Prioritize candidates with Generative AI or LLM project experience to match half the market demand.\n- Target salary offers within £88k‑£129k to stay competitive with disclosed benchmarks.\n- Consider candidates without SC Clearance unless the role specifically needs it, as only one posting demanded it.\n\n## Hiring outlook\n\n**Competitive** — All postings need Python and 50% add Generative AI/LLM expertise, while disclosed salaries cluster around £108k, indicating strong competition for candidates with these skills.\n\n## Run notes\n\n- Postings analysed: 4\n- Assumption: Salary figures are annual GBP as provided.\n- Assumption: Skill frequencies are based on the four analysed postings.\n"
+}

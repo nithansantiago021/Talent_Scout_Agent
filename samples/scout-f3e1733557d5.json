@@ -1,0 +1,157 @@
+{
+  "summary": "Based on 12 recent Data Analyst postings in Bangalore, the market median compensation for senior analysts is INR 925,000 annually, with an inter‑quartile range of INR 675,000–1,337,500. SQL is the most frequently required skill (present in 25% of postings), followed by Power BI and core data‑analysis abilities. Senior‑level roles are scarce, with only one posting explicitly senior and demanding 3–6 years experience plus team‑lead responsibilities. To attract qualified candidates, target a salary within the disclosed band and prioritize candidates with strong SQL and Power BI experience, while recognizing that advanced analytics skills such as clickstream analysis or machine learning are uncommon and may require premium compensation or training. Adjust expectations for experience level accordingly.",
+  "insights": [
+    {
+      "finding": "The disclosed salary data (26 postings) shows a median of INR 925,000 with an inter‑quartile range of INR 675,000–1,337,500.",
+      "confidence": "High",
+      "postings_count": 26
+    },
+    {
+      "finding": "SQL is mentioned in 3 of the 12 postings (25% share), making it the top technical requirement.",
+      "confidence": "Medium",
+      "postings_count": 3
+    },
+    {
+      "finding": "Power BI appears in 2 postings, and data analysis, performance monitoring, and reporting each appear in 2 postings, indicating a demand for dashboarding and reporting skills.",
+      "confidence": "Low",
+      "postings_count": 2
+    },
+    {
+      "finding": "Only one posting specifies a senior level, requiring 3–6 years experience and team‑lead responsibilities.",
+      "confidence": "Low",
+      "postings_count": 1
+    },
+    {
+      "finding": "Skills such as clickstream data, machine learning techniques, and large data set handling are found in only the senior posting, suggesting they are differentiators.",
+      "confidence": "Low",
+      "postings_count": 1
+    }
+  ],
+  "recommendations": {
+    "suggested_title": "Senior Data Analyst",
+    "salary_band": "INR 675,000 – 1,337,500 (median INR 925,000)",
+    "lead_skills": [
+      "SQL",
+      "Power BI",
+      "data analysis",
+      "performance monitoring",
+      "reporting"
+    ],
+    "nice_to_have_skills": [
+      "clickstream data",
+      "Machine Learning techniques",
+      "large data sets",
+      "data requirements definition",
+      "Data Science",
+      "Hadoop",
+      "Big Query",
+      "Excel"
+    ],
+    "notes": [
+      "Offer compensation within INR 675k–1.34M to stay competitive with market median.",
+      "Prioritize candidates with proven SQL and Power BI experience, as these are the most common requirements.",
+      "Expect senior candidates to have 3–6 years of experience and demonstrated ability to lead small teams.",
+      "Advanced analytics skills (e.g., clickstream analysis, machine learning) are rare; consider additional incentives or training for candidates possessing them."
+    ]
+  },
+  "hiring_outlook": "Competitive",
+  "outlook_reason": "The salary median of INR 925,000 and a modest supply of senior‑level postings (only one out of twelve) indicate that attracting senior talent will require a market‑aligned offer, while core skills like SQL and Power BI are relatively common.",
+  "run_notes": {
+    "questions_asked": [],
+    "answers_given": [],
+    "postings_analysed": 12,
+    "assumptions": [
+      "Salary figures are annual and expressed in INR as provided.",
+      "Postings are assumed to be based in Bangalore despite location not being explicit."
+    ]
+  },
+  "salary": {
+    "currency": "INR",
+    "sample_size": 26,
+    "total_postings": 50,
+    "disclosure_share": 0.52,
+    "median": 925000.0,
+    "p25": 675000.0,
+    "p75": 1337500.0,
+    "minimum": 100000.0,
+    "maximum": 2000000.0
+  },
+  "top_skills": [
+    {
+      "skill": "SQL",
+      "count": 3,
+      "share": 0.25
+    },
+    {
+      "skill": "data analysis",
+      "count": 2,
+      "share": 0.1667
+    },
+    {
+      "skill": "performance monitoring",
+      "count": 2,
+      "share": 0.1667
+    },
+    {
+      "skill": "Power BI",
+      "count": 2,
+      "share": 0.1667
+    },
+    {
+      "skill": "reporting",
+      "count": 2,
+      "share": 0.1667
+    },
+    {
+      "skill": "Big Query",
+      "count": 1,
+      "share": 0.0833
+    },
+    {
+      "skill": "clickstream data",
+      "count": 1,
+      "share": 0.0833
+    },
+    {
+      "skill": "data modeling",
+      "count": 1,
+      "share": 0.0833
+    },
+    {
+      "skill": "data requirements definition",
+      "count": 1,
+      "share": 0.0833
+    },
+    {
+      "skill": "Data Science",
+      "count": 1,
+      "share": 0.0833
+    },
+    {
+      "skill": "data validation",
+      "count": 1,
+      "share": 0.0833
+    },
+    {
+      "skill": "DAX",
+      "count": 1,
+      "share": 0.0833
+    },
+    {
+      "skill": "Excel",
+      "count": 1,
+      "share": 0.0833
+    },
+    {
+      "skill": "Hadoop",
+      "count": 1,
+      "share": 0.0833
+    },
+    {
+      "skill": "large data sets",
+      "count": 1,
+      "share": 0.0833
+    }
+  ],
+  "markdown": "# Senior Data Analyst — Market Brief\n\nBased on 12 recent Data Analyst postings in Bangalore, the market median compensation for senior analysts is INR 925,000 annually, with an inter‑quartile range of INR 675,000–1,337,500. SQL is the most frequently required skill (present in 25% of postings), followed by Power BI and core data‑analysis abilities. Senior‑level roles are scarce, with only one posting explicitly senior and demanding 3–6 years experience plus team‑lead responsibilities. To attract qualified candidates, target a salary within the disclosed band and prioritize candidates with strong SQL and Power BI experience, while recognizing that advanced analytics skills such as clickstream analysis or machine learning are uncommon and may require premium compensation or training. Adjust expectations for experience level accordingly.\n\n## Salary\n\n- Median: INR 925,000\n- 25th–75th percentile: INR 675,000 – INR 1,337,500\n- Range: INR 100,000 – INR 2,000,000\n- Disclosure: 52% of 50 postings (26 with disclosed pay)\n\n## Top skills\n\n| Skill | Postings | Share |\n| --- | ---: | ---: |\n| SQL | 3 | 25% |\n| data analysis | 2 | 17% |\n| performance monitoring | 2 | 17% |\n| Power BI | 2 | 17% |\n| reporting | 2 | 17% |\n| Big Query | 1 | 8% |\n| clickstream data | 1 | 8% |\n| data modeling | 1 | 8% |\n| data requirements definition | 1 | 8% |\n| Data Science | 1 | 8% |\n| data validation | 1 | 8% |\n| DAX | 1 | 8% |\n| Excel | 1 | 8% |\n| Hadoop | 1 | 8% |\n| large data sets | 1 | 8% |\n\n## Insights\n\n- **The disclosed salary data (26 postings) shows a median of INR 925,000 with an inter‑quartile range of INR 675,000–1,337,500.** — High confidence, 26 postings\n- **SQL is mentioned in 3 of the 12 postings (25% share), making it the top technical requirement.** — Medium confidence, 3 postings\n- **Power BI appears in 2 postings, and data analysis, performance monitoring, and reporting each appear in 2 postings, indicating a demand for dashboarding and reporting skills.** — Low confidence, 2 postings\n- **Only one posting specifies a senior level, requiring 3–6 years experience and team‑lead responsibilities.** — Low confidence, 1 postings\n- **Skills such as clickstream data, machine learning techniques, and large data set handling are found in only the senior posting, suggesting they are differentiators.** — Low confidence, 1 postings\n\n## Recommendations\n\n- **Suggested title:** Senior Data Analyst\n- **Salary band:** INR 675,000 – 1,337,500 (median INR 925,000)\n- **Lead skills:** SQL, Power BI, data analysis, performance monitoring, reporting\n- **Nice to have:** clickstream data, Machine Learning techniques, large data sets, data requirements definition, Data Science, Hadoop, Big Query, Excel\n- Offer compensation within INR 675k–1.34M to stay competitive with market median.\n- Prioritize candidates with proven SQL and Power BI experience, as these are the most common requirements.\n- Expect senior candidates to have 3–6 years of experience and demonstrated ability to lead small teams.\n- Advanced analytics skills (e.g., clickstream analysis, machine learning) are rare; consider additional incentives or training for candidates possessing them.\n\n## Hiring outlook\n\n**Competitive** — The salary median of INR 925,000 and a modest supply of senior‑level postings (only one out of twelve) indicate that attracting senior talent will require a market‑aligned offer, while core skills like SQL and Power BI are relatively common.\n\n## Run notes\n\n- Postings analysed: 12\n- Assumption: Salary figures are annual and expressed in INR as provided.\n- Assumption: Postings are assumed to be based in Bangalore despite location not being explicit.\n"
+}
